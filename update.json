@@ -1,5 +1,5 @@
 {
-  "version": "2.0.7",
+  "version": "2.0.8",
   "files": [
     "manifest.json",
     "background.js",
@@ -9,5 +9,5 @@
     "popup.html",
     "popup.js"
   ],
-  "notes": "Phiếu hỗ trợ: đọc đủ tin TikTok nhắn cuối, thêm tóm tắt bằng Claude API (tuỳ chọn, nhập key trong Cài đặt)."
+  "notes": "Tóm tắt phiếu hỗ trợ bằng Gemini API (Google) thay cho Claude; nhập key trong Cài đặt."
 }

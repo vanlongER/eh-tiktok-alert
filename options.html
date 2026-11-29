@@ -13,8 +13,8 @@ button.alt{background:#555} #msg{margin-top:14px;white-space:pre-wrap;color:#0a5
 <label>Chat ID (nhóm/kênh nhận tin)</label><input id="chatId" type="text">
 <label>Thread ID của topic (để trống nếu nhóm không có Topics)</label><input id="threadId" type="text">
 <label>Quét mỗi (phút, tối thiểu 5)</label><input id="intervalMin" type="number" min="5" value="10">
-<label>Claude API key (tuỳ chọn, để tóm tắt tin nhắn của TikTok trong phiếu hỗ trợ)</label><input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-... (để trống = chỉ gửi nguyên văn)">
-<small>Key lưu riêng trên máy này, không đồng bộ. Mỗi lần tóm tắt tốn rất ít (model nhỏ).</small>
+<label>Gemini API key (Google, tuỳ chọn, để tóm tắt tin nhắn của TikTok trong phiếu hỗ trợ)</label><input id="aiKey" type="password" autocomplete="off" placeholder="AIza... (để trống = chỉ gửi nguyên văn)">
+<small>Key lưu riêng trên máy này, không đồng bộ. Mỗi lần tóm tắt dùng model Flash, rất rẻ.</small>
 <label><input id="heartbeat" type="checkbox" checked> Gửi 1 tin "đang theo dõi OK" mỗi ngày</label>
 <div><button id="save">Lưu</button><button id="test" class="alt">Gửi thử Telegram</button><button id="scan" class="alt">Quét ngay</button><button id="reset" class="alt">Xoá bộ nhớ báo trùng</button></div>
 <hr style="margin-top:22px"><label>Tự cập nhật extension</label>

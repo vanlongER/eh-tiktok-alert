@@ -191,7 +191,7 @@ function overview(pend, appeal) {
   return L;
 }
 
-// tóm tắt tin nhắn của TikTok bằng Claude API (tuỳ chọn, cần API key trong Cài đặt). Lỗi thì bỏ qua, vẫn gửi nguyên văn.
+// tóm tắt tin nhắn của TikTok bằng Gemini API (tuỳ chọn, cần API key Google trong Cài đặt). Lỗi thì bỏ qua, vẫn gửi nguyên văn.
 async function aiSummary(text, ctx) {
   try {
     const { aiKey } = await chrome.storage.local.get({ aiKey: '' });
@@ -200,14 +200,14 @@ async function aiSummary(text, ctx) {
       'Tóm tắt thật ngắn, dễ đọc, tiếng Việt, tối đa 3 dòng, mỗi dòng bắt đầu bằng 1 emoji: (1) TikTok nói/đã làm gì, (2) shop có phải làm gì không (nếu không thì ghi "Chưa cần làm gì, chờ TikTok"), (3) mốc thời gian/hạn nếu có. ' +
       'Chỉ dùng thông tin có trong tin, không bịa. Không chào hỏi, không giải thích thêm.\n\nNgữ cảnh trước đó:\n' +
       ctx.map((m) => m.who + ': ' + m.text.slice(0, 300)).join('\n') + '\n\nTin mới nhất:\n' + text.slice(0, 2500);
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': aiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 300, messages: [{ role: 'user', content: prompt }] })
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': aiKey },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 800, temperature: 0.2 } })
     });
     if (!r.ok) return '';
     const j = await r.json();
-    const t = ((j.content || [])[0] || {}).text || '';
+    const t = (((j.candidates || [])[0] || {}).content || {}).parts ? j.candidates[0].content.parts.map((p) => p.text || '').join('') : '';
     return t.trim() ? '🤖 <b>Tóm tắt:</b>\n' + esc(t.trim()) : '';
   } catch (e) { return ''; }
 }
