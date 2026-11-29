@@ -191,6 +191,27 @@ function overview(pend, appeal) {
   return L;
 }
 
+// tóm tắt tin nhắn của TikTok bằng Claude API (tuỳ chọn, cần API key trong Cài đặt). Lỗi thì bỏ qua, vẫn gửi nguyên văn.
+async function aiSummary(text, ctx) {
+  try {
+    const { aiKey } = await chrome.storage.local.get({ aiKey: '' });
+    if (!aiKey || text.length < 40) return '';
+    const prompt = 'Mày là trợ lý của chủ shop TikTok Shop Việt Nam. Dưới đây là tin nhắn mới nhất từ bộ phận hỗ trợ TikTok trong phiếu hỗ trợ. ' +
+      'Tóm tắt thật ngắn, dễ đọc, tiếng Việt, tối đa 3 dòng, mỗi dòng bắt đầu bằng 1 emoji: (1) TikTok nói/đã làm gì, (2) shop có phải làm gì không (nếu không thì ghi "Chưa cần làm gì, chờ TikTok"), (3) mốc thời gian/hạn nếu có. ' +
+      'Chỉ dùng thông tin có trong tin, không bịa. Không chào hỏi, không giải thích thêm.\n\nNgữ cảnh trước đó:\n' +
+      ctx.map((m) => m.who + ': ' + m.text.slice(0, 300)).join('\n') + '\n\nTin mới nhất:\n' + text.slice(0, 2500);
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': aiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 300, messages: [{ role: 'user', content: prompt }] })
+    });
+    if (!r.ok) return '';
+    const j = await r.json();
+    const t = ((j.content || [])[0] || {}).text || '';
+    return t.trim() ? '🤖 <b>Tóm tắt:</b>\n' + esc(t.trim()) : '';
+  } catch (e) { return ''; }
+}
+
 async function getCfg() {
   const c = await chrome.storage.sync.get({ token: '', chatId: '', threadId: '', intervalMin: 10, heartbeat: true });
   return c;
@@ -398,7 +419,12 @@ async function scan(manual) {
         if (!prevT || prevT.hash !== hash) {
           const last = (det.msgs || []).slice(-4);
           const icon = (w) => (w === 'Nhân viên hỗ trợ' ? '👩‍💼' : '🙋');
-          const body = last.map((m) => icon(m.who) + ' ' + esc(m.text.length > 160 ? m.text.slice(0, 160) + '…' : m.text)).join('\n');
+          const clip = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
+          const lastIdx = last.length - 1;
+          // tin cuối đọc đủ (tới 900 ký tự), tin cũ chỉ tóm gọn
+          const body = last.map((m, i) => icon(m.who) + ' ' + esc(clip(m.text, i === lastIdx ? 900 : 120))).join('\n');
+          let ai = '';
+          if (last.length && last[lastIdx].who !== 'Bạn') ai = await aiSummary(last[lastIdx].text, last.slice(0, -1));
           const lastWho = last.length ? last[last.length - 1].who : '';
           const waiting = r.status === 'Đang xử lý' && lastWho === 'Nhân viên hỗ trợ';
           const title = tix.firstTickets ? '📋 PHIẾU HỖ TRỢ ĐANG MỞ' : (prevT ? '📨 PHIẾU HỖ TRỢ CÓ TIN MỚI' : '📨 PHIẾU HỖ TRỢ MỚI');
@@ -408,6 +434,8 @@ async function scan(manual) {
               r.order ? '📦 Đơn: <code>' + r.order + '</code>' : '',
               (r.status === 'Đã đóng' ? '⚫ ' : '🟢 ') + esc(det.status || r.status) + ' · 🕒 ' + r.updated,
               waiting ? '👉 <b>TikTok nhắn sau cùng, chờ mày trả lời</b>' : '',
+              ai ? '' : undefined,
+              ai || undefined,
               '',
               body || '(không đọc được nội dung chat)'
             ], TICKET_DETAIL(r.id), 'Mở phiếu'),

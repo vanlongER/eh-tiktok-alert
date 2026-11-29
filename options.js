@@ -4,6 +4,7 @@ async function load() {
   const c = await chrome.storage.sync.get({ token: '', chatId: '', threadId: '', intervalMin: 10, heartbeat: true });
   $('token').value = c.token; $('chatId').value = c.chatId; $('threadId').value = c.threadId;
   $('intervalMin').value = c.intervalMin; $('heartbeat').checked = c.heartbeat;
+  const k = await chrome.storage.local.get({ aiKey: '' }); $('aiKey').value = k.aiKey;
   const l = await chrome.storage.local.get('lastScan');
   $('last').textContent = l.lastScan ? 'Lần quét gần nhất: ' + new Date(l.lastScan.at).toLocaleString('vi-VN') + ' – ' + l.lastScan.status : '';
 }
@@ -12,6 +13,7 @@ $('save').onclick = async () => {
     token: $('token').value.trim(), chatId: $('chatId').value.trim(), threadId: $('threadId').value.trim(),
     intervalMin: Math.max(5, Number($('intervalMin').value) || 10), heartbeat: $('heartbeat').checked
   });
+  await chrome.storage.local.set({ aiKey: $('aiKey').value.trim() });
   say('Đã lưu.');
 };
 $('test').onclick = async () => { await $('save').onclick(); say('Đang gửi thử...'); const r = await chrome.runtime.sendMessage({ type: 'test' }); say(r && r.ok ? 'Gửi thử OK, kiểm tra Telegram.' : 'Lỗi: ' + (r && r.err)); };
