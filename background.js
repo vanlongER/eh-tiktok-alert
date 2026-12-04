@@ -28,7 +28,26 @@ const BASE = 'https://seller-vn.tiktok.com/order/return?order_sort_comp=OrderSor
 const URL_PENDING = BASE + '&sub_tab_pending=sub_tab_pending_all&tab=800';
 const URL_APPEAL = BASE + '&sub_tab_appealed_disputed=sub_tab_appealed_disputed_all&tab=1000';
 
-const URL_TICKET = 'https://seller-vn.tiktok.com/ticket?shop_region=VN';
+const URL_ALL = BASE + '&tab=100';              // tab "Tất cả": có cả đơn tự động phê duyệt / đã hoàn tiền
+const ALL_PAGES = 2;                            // đọc 2 trang đầu (sắp theo mới cập nhật)
+const STUCK_MS = 3 * 86400000;                  // trạng thái vận chuyển đứng yên từ 3 ngày là báo
+const STUCK_REMIND_MS = 24 * 3600 * 1000;       // đơn treo: nhắc lại mỗi 24 giờ
+const APPEAL_WINDOW_MS = 48 * 3600 * 1000;      // chỉ kháng nghị được trong 2 ngày sau khi hàng về shop
+const RED_REMIND_MS = 12 * 3600 * 1000;         // hàng đã về: nhắc lại mỗi 12 giờ trong 2 ngày đó
+const RECENT_DELIV_MS = 72 * 3600 * 1000;       // chỉ báo đơn giao về shop trong 72 giờ gần đây (bỏ lịch sử cũ)
+
+// "16:18:17, 02/12/2026" (giờ VN) -> mili giây
+function parseVN(s) {
+  const m = (s || '').match(/(\d{2}):(\d{2}):(\d{2}),\s*(\d{2})\/(\d{2})\/(\d{4})/);
+  return m ? Date.UTC(+m[6], +m[5] - 1, +m[4], +m[1] - 7, +m[2], +m[3]) : null;
+}
+function fmtDur(ms) {
+  const m = Math.max(0, Math.round(ms / 60000));
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  return (d ? d + ' ngày ' : '') + h + ' giờ';
+}
+
+const URL_TICKET ='https://seller-vn.tiktok.com/ticket?shop_region=VN';
 const TICKET_DETAIL = (id) => 'https://seller-vn.tiktok.com/ticket/detail/' + id + '?shop_region=VN';
 const MAX_TICKET_DETAILS = 5;
 
@@ -99,6 +118,52 @@ async function pageScrape(wantChips) {
   return out;
 }
 
+
+// ---------- tab "Tất cả" của Quản lý trả hàng (đơn tự động phê duyệt không bao giờ vào tab "Đang chờ bạn") ----------
+async function pageAllReturns(pages) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const mainText = () => { const m = document.querySelector('main'); return m ? m.innerText : ''; };
+  if (/login|passport|account\/login/i.test(location.href) && !/seller-vn\.tiktok\.com\/order/.test(location.href)) return { loggedOut: true };
+  let t = '';
+  for (let i = 0; i < 50; i++) {
+    t = mainText();
+    if (t.includes('Quản lý trả hàng và hoàn tiền') && t.includes('ID đơn hàng')) break;
+    await sleep(500);
+  }
+  await sleep(1200);
+  if (!mainText().includes('Quản lý trả hàng và hoàn tiền')) return { notRendered: true };
+  const gotoPage = async (n) => {
+    const pg = document.querySelector('[class*=agination]');
+    const el = pg && [...pg.querySelectorAll('li,button,a,div,span')].find((e) => e.children.length === 0 && e.innerText.trim() === String(n));
+    if (!el) return false;
+    el.click();
+    await sleep(3500);
+    return true;
+  };
+  // trang có thể nhớ lại trang cũ: ép về trang 1 trước khi đọc
+  { const act = document.querySelector('[class*=agination] [class*=active],[class*=agination] [aria-current]'); if (act && act.innerText.trim() !== '1') await gotoPage(1); }
+  const parse = () => mainText().split(/ID đơn hàng\s*\n?\s*:\s*\n?\s*/).slice(1).map((p) => {
+    const L = p.split('\n').map((s) => s.trim()).filter(Boolean);
+    const i = L.indexOf('Trạng thái kho vận trả hàng');
+    return {
+      id: L[0] || '',
+      created: /^\d{2}:\d{2}:\d{2},\s*\d{2}\/\d{2}\/\d{4}$/.test(L[2] || '') ? L[2] : '',
+      type: (p.match(/(Trả hàng và hoàn tiền|Chỉ hoàn tiền)/) || [])[1] || '',
+      reason: ((p.match(/Lý do\s*:\s*([^\n]+)/) || [])[1] || '').trim(),
+      amount: (p.match(/Đã thanh toán\s*\n?\s*:\s*\n?\s*([\d.,]+₫)/) || [])[1] || '',
+      status: (p.match(/Yêu cầu hoàn tiền đã hoàn tất|Đã đóng yêu cầu|Đang chờ[^\n]*/) || [])[0] || '',
+      ship: i >= 0 ? (L[i + 1] || '') : '',
+      shipTime: i >= 0 && /^\d{2}:\d{2}:\d{2},\s*\d{2}\/\d{2}\/\d{4}$/.test(L[i + 2] || '') ? L[i + 2] : '',
+      appeal: (p.match(/Không thể khiếu nại|Khiếu nại (?:không )?thành công|(?:Còn|Có thể)[^\n]*khiếu nại[^\n]*|Khiếu nại[^\n]*/) || [])[0] || ''
+    };
+  }).filter((c) => /^\d{12,}$/.test(c.id));
+  const cards = parse();
+  for (let n = 2; n <= pages; n++) {
+    if (!(await gotoPage(n))) break;
+    cards.push(...parse());
+  }
+  return { cards };
+}
 
 // ---------- Nhật ký phiếu: danh sách ----------
 async function pageTicketList() {
@@ -300,7 +365,7 @@ async function scan(manual) {
   await killOrphanTab();
   await chrome.storage.local.set({ scanning: Date.now() });
 
-  let tab = null, pend = null, appeal = null, tix = null;
+  let tab = null, pend = null, appeal = null, tix = null, allRet = null;
   try {
     tab = await chrome.tabs.create({ url: URL_PENDING, active: false });
     await chrome.storage.local.set({ scanTab: tab.id });
@@ -311,6 +376,13 @@ async function scan(manual) {
       await sleep(1500);
       await waitComplete(tab.id);
       appeal = await runInTab(tab.id, true);
+      try {
+        await chrome.tabs.update(tab.id, { url: URL_ALL });
+        await sleep(1500);
+        await waitComplete(tab.id);
+        const r = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: pageAllReturns, args: [ALL_PAGES] });
+        allRet = r && r[0] ? r[0].result : null;
+      } catch (e) { allRet = { err: String(e) }; }
       try { tix = await fetchTickets(tab.id, L.state); } catch (e) { tix = { err: String(e) }; }
     }
   } catch (e) {
@@ -387,6 +459,67 @@ async function scan(manual) {
   Object.keys(st.alerted).forEach((k) => { const m = k.match(/^(deliv|urgent):(\d+)$/); if (m && !ids.has(m[2])) delete st.alerted[k]; });
   st.seenPending = {};
   ids.forEach((id) => { st.seenPending[id] = st.seenPending[id] || now; });
+
+  // 1b) BÁO ĐỎ từ tab "Tất cả": (a) hàng trả đã về shop -> chỉ kháng nghị được trong 2 ngày; (b) trạng thái vận chuyển đứng yên >= 3 ngày
+  if (allRet && allRet.cards && allRet.cards.length) {
+    const seenKeys = new Set();
+    const stuckIds = new Set();
+    for (const c of allRet.cards) {
+      const tShip = parseVN(c.shipTime);
+      const dedupe = c.id + '|' + c.created;
+      if (seenKeys.has(dedupe)) continue;
+      seenKeys.add(dedupe);
+
+      // (a) đã giao về shop trong 72h gần đây
+      if (c.ship === 'Đã giao' && c.status !== 'Đã đóng yêu cầu' && tShip && now - tShip <= RECENT_DELIV_MS) {
+        const key = 'red:' + c.id + ':' + c.shipTime;
+        const elapsed = now - tShip;
+        const inWindow = elapsed < APPEAL_WINDOW_MS;
+        const last = st.alerted[key];
+        if (!last || (inWindow && now - last > RED_REMIND_MS)) {
+          msgs.push({
+            text: card((last ? '🔴 (NHẮC LẠI) ' : '🔴🔴 ') + 'HÀNG TRẢ ĐÃ VỀ SHOP – CHỈ KHÁNG NGHỊ ĐƯỢC TRONG 2 NGÀY', [
+              '📦 Đơn: <code>' + c.id + '</code>',
+              '📝 ' + esc(c.reason || c.type) + (c.amount ? ' · 💰 ' + c.amount : ''),
+              '🚚 ĐVVC giao về shop lúc ' + esc(c.shipTime),
+              inWindow ? '⏳ Còn khoảng ' + fmtDur(APPEAL_WINDOW_MS - elapsed) + ' để kháng nghị (tính từ lúc giao, ước tính 48 giờ)' : '⛔ Đã quá 2 ngày kể từ lúc giao',
+              c.appeal ? '📋 Trang đang ghi: ' + esc(c.appeal) : '',
+              '👉 Quay video mở hộp, kiểm tra hàng NGAY rồi kháng nghị nếu hàng sai/thiếu'
+            ], URL_ALL, 'Mở trả hàng'),
+            mark: [key]
+          });
+        }
+      }
+
+      // (b) treo: có trạng thái vận chuyển trả hàng nhưng chưa "Đã giao", đứng yên >= 3 ngày
+      if (c.ship && c.ship !== 'Đã giao' && c.status !== 'Đã đóng yêu cầu' && tShip && now - tShip >= STUCK_MS) {
+        stuckIds.add(c.id);
+        const key = 'stuck:' + c.id;
+        const last = st.alerted[key];
+        if (!last || now - last > STUCK_REMIND_MS) {
+          msgs.push({
+            text: card((last ? '🔴 (NHẮC LẠI) ' : '🔴🔴 ') + 'ĐƠN TRẢ HÀNG TREO ' + Math.floor((now - tShip) / 86400000) + ' NGÀY KHÔNG ĐỔI', [
+              '📦 Đơn: <code>' + c.id + '</code>',
+              '📝 ' + esc(c.reason || c.type) + (c.amount ? ' · 💰 ' + c.amount : ''),
+              '🚚 Trạng thái: <b>' + esc(c.ship) + '</b> từ ' + esc(c.shipTime),
+              c.status ? '📋 ' + esc(c.status) + (c.appeal ? ' · ' + esc(c.appeal) : '') : '',
+              '⚠️ ĐVVC chưa lấy/chưa giao hàng về shop mà TikTok đã tính hoàn tiền cho khách – nguy cơ mất tiền oan',
+              '👉 Mày xem có cần xử lý/kháng nghị không'
+            ], URL_ALL, 'Mở trả hàng'),
+            mark: [key]
+          });
+        }
+      }
+    }
+    // dọn: đơn hết treo thì bỏ khoá để lần sau treo lại sẽ báo; khoá red cũ > 14 ngày thì xoá
+    Object.keys(st.alerted).forEach((k) => {
+      const m = k.match(/^stuck:(\d+)$/);
+      if (m && !stuckIds.has(m[1])) delete st.alerted[k];
+      if (/^red:/.test(k) && now - st.alerted[k] > 14 * 86400000) delete st.alerted[k];
+    });
+  } else if (allRet && (allRet.err || allRet.notRendered)) {
+    st.allErr = allRet.err || 'không đọc được tab Tất cả';
+  }
 
   // 2) tin của TikTok trong khiếu nại
   const groups = [

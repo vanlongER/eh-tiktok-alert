@@ -1,5 +1,5 @@
 {
-  "version": "2.0.8",
+  "version": "2.0.9",
   "files": [
     "manifest.json",
     "background.js",
@@ -9,5 +9,5 @@
     "popup.html",
     "popup.js"
   ],
-  "notes": "Tóm tắt phiếu hỗ trợ bằng Gemini API (Google) thay cho Claude; nhập key trong Cài đặt."
+  "notes": "Báo đỏ: đơn trả hàng đã giao về shop (hạn kháng nghị 2 ngày) và đơn trả hàng treo từ 3 ngày không đổi; quét thêm tab \"Tất cả\" vì đơn tự động phê duyệt không vào tab \"Đang chờ bạn\"."
 }
