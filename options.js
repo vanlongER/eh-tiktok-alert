@@ -18,6 +18,11 @@ $('save').onclick = async () => {
 };
 $('test').onclick = async () => { await $('save').onclick(); say('Đang gửi thử...'); const r = await chrome.runtime.sendMessage({ type: 'test' }); say(r && r.ok ? 'Gửi thử OK, kiểm tra Telegram.' : 'Lỗi: ' + (r && r.err)); };
 $('scan').onclick = async () => { await $('save').onclick(); say('Đang quét (khoảng 30 giây)...'); const r = await chrome.runtime.sendMessage({ type: 'scanNow' }); say(r && r.ok ? 'Quét xong.' : 'Không quét được: ' + (r && r.err)); load(); };
+$('demo').onclick = async () => {
+  await $('save').onclick(); say('Đang gửi các tin mẫu (khoảng 10 giây)...');
+  try { const r = await chrome.runtime.sendMessage({ type: 'demo' }); say(r && r.ok ? 'Đã gửi ' + r.n + ' tin mẫu, xem Telegram.' : 'Lỗi: ' + (r && r.err)); }
+  catch (e) { say('Không gọi được phần nền của extension (' + e.message + '). Tải lại extension ở chrome://extensions rồi thử lại.'); }
+};
 $('reset').onclick = async () => { await chrome.runtime.sendMessage({ type: 'reset' }); say('Đã xoá. Lần quét sau sẽ gửi lại tin "Bắt đầu theo dõi".'); };
 $('pickdir').onclick = async () => {
   try {
@@ -29,7 +34,11 @@ $('pickdir').onclick = async () => {
     $('updmsg').textContent = 'Đã chọn thư mục: ' + h.name + '. Tự cập nhật đã sẵn sàng.';
   } catch (e) { $('updmsg').textContent = 'Chưa chọn thư mục (' + e.name + ').'; }
 };
-$('upd').onclick = async () => { $('updmsg').textContent = 'Đang kiểm tra...'; const r = await chrome.runtime.sendMessage({ type: 'updateNow' }); $('updmsg').textContent = r ? r.status : 'Lỗi'; };
+$('upd').onclick = async () => {
+  $('updmsg').textContent = 'Đang kiểm tra...';
+  try { const r = await chrome.runtime.sendMessage({ type: 'updateNow' }); $('updmsg').textContent = r ? r.status : 'Lỗi'; }
+  catch (e) { $('updmsg').textContent = 'Phần nền của extension không chạy (' + e.message + '). Tải lại extension ở chrome://extensions.'; }
+};
 (async () => {
   const d = await ehKvGet('dir').catch(() => null);
   const l = await chrome.storage.local.get('lastUpdateCheck');

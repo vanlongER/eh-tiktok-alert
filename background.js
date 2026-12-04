@@ -47,6 +47,32 @@ function fmtDur(ms) {
   return (d ? d + ' ngày ' : '') + h + ' giờ';
 }
 
+// dựng nội dung tin báo đỏ (dùng chung cho tin thật và tin mẫu)
+function redDelivText(c, now, repeat) {
+  const tShip = parseVN(c.shipTime);
+  const elapsed = now - tShip;
+  const inWindow = elapsed < APPEAL_WINDOW_MS;
+  return card((repeat ? '🔴 (NHẮC LẠI) ' : '🔴🔴 ') + 'HÀNG TRẢ ĐÃ VỀ SHOP – CHỈ KHÁNG NGHỊ ĐƯỢC TRONG 2 NGÀY', [
+    '📦 Đơn: <code>' + c.id + '</code>',
+    '📝 ' + esc(c.reason || c.type) + (c.amount ? ' · 💰 ' + c.amount : ''),
+    '🚚 ĐVVC giao về shop lúc ' + esc(c.shipTime),
+    inWindow ? '⏳ Còn khoảng ' + fmtDur(APPEAL_WINDOW_MS - elapsed) + ' để kháng nghị (tính từ lúc giao, ước tính 48 giờ)' : '⛔ Đã quá 2 ngày kể từ lúc giao',
+    c.appeal ? '📋 Trang đang ghi: ' + esc(c.appeal) : '',
+    '👉 Quay video mở hộp, kiểm tra hàng NGAY rồi kháng nghị nếu hàng sai/thiếu'
+  ], URL_ALL, 'Mở trả hàng');
+}
+function redStuckText(c, now, repeat) {
+  const tShip = parseVN(c.shipTime);
+  return card((repeat ? '🔴 (NHẮC LẠI) ' : '🔴🔴 ') + 'ĐƠN TRẢ HÀNG TREO ' + Math.floor((now - tShip) / 86400000) + ' NGÀY KHÔNG ĐỔI', [
+    '📦 Đơn: <code>' + c.id + '</code>',
+    '📝 ' + esc(c.reason || c.type) + (c.amount ? ' · 💰 ' + c.amount : ''),
+    '🚚 Trạng thái: <b>' + esc(c.ship) + '</b> từ ' + esc(c.shipTime),
+    c.status ? '📋 ' + esc(c.status) + (c.appeal ? ' · ' + esc(c.appeal) : '') : '',
+    '⚠️ ĐVVC chưa lấy/chưa giao hàng về shop mà TikTok đã tính hoàn tiền cho khách – nguy cơ mất tiền oan',
+    '👉 Mày xem có cần xử lý/kháng nghị không'
+  ], URL_ALL, 'Mở trả hàng');
+}
+
 const URL_TICKET ='https://seller-vn.tiktok.com/ticket?shop_region=VN';
 const TICKET_DETAIL = (id) => 'https://seller-vn.tiktok.com/ticket/detail/' + id + '?shop_region=VN';
 const MAX_TICKET_DETAILS = 5;
@@ -477,17 +503,7 @@ async function scan(manual) {
         const inWindow = elapsed < APPEAL_WINDOW_MS;
         const last = st.alerted[key];
         if (!last || (inWindow && now - last > RED_REMIND_MS)) {
-          msgs.push({
-            text: card((last ? '🔴 (NHẮC LẠI) ' : '🔴🔴 ') + 'HÀNG TRẢ ĐÃ VỀ SHOP – CHỈ KHÁNG NGHỊ ĐƯỢC TRONG 2 NGÀY', [
-              '📦 Đơn: <code>' + c.id + '</code>',
-              '📝 ' + esc(c.reason || c.type) + (c.amount ? ' · 💰 ' + c.amount : ''),
-              '🚚 ĐVVC giao về shop lúc ' + esc(c.shipTime),
-              inWindow ? '⏳ Còn khoảng ' + fmtDur(APPEAL_WINDOW_MS - elapsed) + ' để kháng nghị (tính từ lúc giao, ước tính 48 giờ)' : '⛔ Đã quá 2 ngày kể từ lúc giao',
-              c.appeal ? '📋 Trang đang ghi: ' + esc(c.appeal) : '',
-              '👉 Quay video mở hộp, kiểm tra hàng NGAY rồi kháng nghị nếu hàng sai/thiếu'
-            ], URL_ALL, 'Mở trả hàng'),
-            mark: [key]
-          });
+          msgs.push({ text: redDelivText(c, now, !!last), mark: [key] });
         }
       }
 
@@ -497,17 +513,7 @@ async function scan(manual) {
         const key = 'stuck:' + c.id;
         const last = st.alerted[key];
         if (!last || now - last > STUCK_REMIND_MS) {
-          msgs.push({
-            text: card((last ? '🔴 (NHẮC LẠI) ' : '🔴🔴 ') + 'ĐƠN TRẢ HÀNG TREO ' + Math.floor((now - tShip) / 86400000) + ' NGÀY KHÔNG ĐỔI', [
-              '📦 Đơn: <code>' + c.id + '</code>',
-              '📝 ' + esc(c.reason || c.type) + (c.amount ? ' · 💰 ' + c.amount : ''),
-              '🚚 Trạng thái: <b>' + esc(c.ship) + '</b> từ ' + esc(c.shipTime),
-              c.status ? '📋 ' + esc(c.status) + (c.appeal ? ' · ' + esc(c.appeal) : '') : '',
-              '⚠️ ĐVVC chưa lấy/chưa giao hàng về shop mà TikTok đã tính hoàn tiền cho khách – nguy cơ mất tiền oan',
-              '👉 Mày xem có cần xử lý/kháng nghị không'
-            ], URL_ALL, 'Mở trả hàng'),
-            mark: [key]
-          });
+          msgs.push({ text: redStuckText(c, now, !!last), mark: [key] });
         }
       }
     }
@@ -617,6 +623,45 @@ async function flush(cfg, st, msgs, now) {
   return allOk;
 }
 
+// ---------- tin mẫu: mô phỏng đủ tình huống để xem giao diện thông báo (đánh dấu 🧪 MẪU, không ảnh hưởng dữ liệu thật) ----------
+async function sendDemo() {
+  const cfg = await getCfg();
+  if (!cfg.token || !cfg.chatId) return { ok: false, err: 'Chưa nhập token/chat id Telegram' };
+  const now = Date.now();
+  const p2 = (n) => String(n).padStart(2, '0');
+  const vn = (ms) => { const d = new Date(ms + 7 * 3600000); return p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()) + ':' + p2(d.getUTCSeconds()) + ', ' + p2(d.getUTCDate()) + '/' + p2(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear(); };
+  const T = (t) => t.replace(/^<b>/, '<b>🧪 MẪU – ');
+  const base = { id: '999000111222333444', reason: 'Đổi ý', type: 'Trả hàng và hoàn tiền', amount: '456.000₫', status: 'Yêu cầu hoàn tiền đã hoàn tất' };
+  const H = 3600000, D = 86400000;
+  const fakePend = { cards: [Object.assign({}, base, { ship: 'Đã giao' }), Object.assign({}, base, { id: '999000111222333555', ship: 'Sẵn sàng để vận chuyển' })] };
+  const fakeAppeal = { evidenceCount: 1, evidenceCards: [{ id: '999000111222333666', left: '20 giờ 10 phút' }], replyCount: 1, replyCards: [{ id: '999000111222333777', left: '5 giờ 30 phút' }] };
+  const list = [
+    // --- 2 loại báo đỏ mới ---
+    redDelivText(Object.assign({}, base, { ship: 'Đã giao', shipTime: vn(now - 8 * H), appeal: 'Không thể khiếu nại' }), now, false),
+    redDelivText(Object.assign({}, base, { ship: 'Đã giao', shipTime: vn(now - 43 * H), appeal: 'Không thể khiếu nại' }), now, true),
+    redDelivText(Object.assign({}, base, { ship: 'Đã giao', shipTime: vn(now - 60 * H), appeal: 'Không thể khiếu nại' }), now, true),
+    redStuckText(Object.assign({}, base, { ship: 'Sẵn sàng để vận chuyển', shipTime: vn(now - 3.2 * D), appeal: 'Không thể khiếu nại' }), now, false),
+    redStuckText(Object.assign({}, base, { ship: 'Sẵn sàng để vận chuyển', shipTime: vn(now - 15 * D), appeal: 'Không thể khiếu nại' }), now, true),
+    // --- các loại tin cũ ---
+    card('💸 YÊU CẦU HOÀN TIỀN MỚI', ['📦 Đơn: <code>999000111222333888</code>', '📝 Đổi ý', '💰 120.000₫', '⏳ Còn 2 ngày 3 giờ'], URL_PENDING, 'Mở trả hàng'),
+    card('⏰ SẮP HẾT HẠN XỬ LÝ', ['📦 Đơn: <code>999000111222333888</code>', '📝 Đổi ý', '💰 120.000₫', '⏳ Còn 6 giờ 40 phút'], URL_PENDING, 'Mở trả hàng'),
+    card('🚨 KHIẾU NẠI: TIKTOK CẦN BẰNG CHỨNG', ['📦 <code>999000111222333666</code> · 💰 456.000₫', '⚠️ Video để link công khai (Drive/YouTube/Terabox). Trả lời trong 24h, không là THUA.'], URL_APPEAL, 'Mở khiếu nại'),
+    card('💬 KHIẾU NẠI: TIKTOK NHẮN TIN MỚI', ['📦 <code>999000111222333777</code> · 💰 456.000₫', '⚠️ Vào xem và trả lời trong 24h, không là THUA.'], URL_APPEAL, 'Mở khiếu nại'),
+    card('📨 PHIẾU HỖ TRỢ CÓ TIN MỚI', ['🎫 Phiếu: <code>1234567890</code>', '📦 Đơn: <code>999000111222333444</code>', '🟢 Đang xử lý · 🕒 ' + vn(now), '👉 <b>TikTok nhắn sau cùng, chờ mày trả lời</b>', '', '🤖 <b>Tóm tắt:</b>\n📌 TikTok đã xem xét yêu cầu và cần thêm ảnh sản phẩm\n👉 Shop cần gửi ảnh trong 24 giờ', '', '👩‍💼 Chào shop, vui lòng bổ sung ảnh chụp sản phẩm thực tế...'], TICKET_DETAIL('1234567890'), 'Mở phiếu'),
+    card('⚠️ KHÔNG QUÉT ĐƯỢC', ['❌ Seller Center chưa đăng nhập hoặc trang không tải được', '👉 Mở Chrome, đăng nhập shop EasyHomeVN rồi để nguyên đó.']),
+    card('👀 ĐANG THEO DÕI OK', overview(fakePend, fakeAppeal)),
+    card('🔄 ĐÃ TỰ CẬP NHẬT EXTENSION', ['Bản mới: ' + chrome.runtime.getManifest().version])
+  ].map(T);
+  let n = 0;
+  for (const text of list) {
+    const r = await tg(cfg, text);
+    if (!r.ok) return { ok: false, err: r.err, n };
+    n++;
+    await sleep(700);
+  }
+  return { ok: true, n };
+}
+
 // ---------- tự cập nhật ----------
 async function autoUpdate() {
   const r = await checkUpdate(false);
@@ -649,6 +694,7 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
   (async () => {
     if (msg.type === 'scanNow') send(await scan(true));
     else if (msg.type === 'test') { const cfg = await getCfg(); send(await tg(cfg, card('✅ GỬI THỬ OK', ['Extension EH TikTok Báo Trả Hàng đã nối được Telegram.']))); }
+    else if (msg.type === 'demo') send(await sendDemo());
     else if (msg.type === 'updateNow') { const r = await checkUpdate(true); await chrome.storage.local.set({ lastUpdateCheck: { at: Date.now(), status: r.status } }); send(r); }
     else if (msg.type === 'reset') { await chrome.storage.local.remove('state'); send({ ok: true }); }
     else send({ ok: false });
