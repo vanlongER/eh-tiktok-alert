@@ -264,6 +264,19 @@ const leftMin = (s) => {
 };
 
 
+const p2d = (d) => String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0');
+// nội dung tin tổng kết 20h (dùng chung cho tin thật và tin mẫu)
+function summaryLines(pend, appeal, red) {
+  const L = [];
+  if (red) {
+    L.push(red.stuck ? '🔴 Đơn trả hàng treo từ 3 ngày: ' + red.stuck : '✅ Không có đơn trả hàng treo');
+    L.push(red.delivered ? '📬 Hàng trả đã về shop trong 3 ngày qua: ' + red.delivered : '✅ Không có hàng trả mới về shop');
+  } else {
+    L.push('⚠️ Hôm nay chưa đọc được tab "Tất cả" của trả hàng');
+  }
+  L.push('');
+  return L.concat(overview(pend, appeal));
+}
 // danh sách có mã đơn cho tin tổng quan
 function overview(pend, appeal) {
   const L = [];
@@ -509,6 +522,7 @@ async function scanInner(manual) {
   ids.forEach((id) => { st.seenPending[id] = st.seenPending[id] || now; });
 
   // 1b) BÁO ĐỎ từ tab "Tất cả": (a) hàng trả đã về shop -> chỉ kháng nghị được trong 2 ngày; (b) trạng thái vận chuyển đứng yên >= 3 ngày
+  let redStats = null;
   if (allRet && allRet.cards && allRet.cards.length) {
     const seenKeys = new Set();
     const stuckIds = new Set();
@@ -539,6 +553,7 @@ async function scanInner(manual) {
         }
       }
     }
+    redStats = { stuck: stuckIds.size, delivered: [...seenKeys].length ? allRet.cards.filter((c) => c.ship === 'Đã giao' && c.status !== 'Đã đóng yêu cầu' && parseVN(c.shipTime) && now - parseVN(c.shipTime) <= RECENT_DELIV_MS).length : 0 };
     // dọn: đơn hết treo thì bỏ khoá để lần sau treo lại sẽ báo; khoá red cũ > 14 ngày thì xoá
     Object.keys(st.alerted).forEach((k) => {
       const m = k.match(/^stuck:(\d+)$/);
@@ -611,11 +626,11 @@ async function scanInner(manual) {
     st.ticketErr = tix.err;
   }
 
-  // 3) tin "còn sống" mỗi ngày (1 lần, sau 8h sáng)
+  // 3) tin TỔNG KẾT mỗi ngày (1 lần, từ 20h). Không có việc gì thì cả ngày không gửi tin nào khác.
   const d = new Date(now + 7 * 3600 * 1000);
   const day = d.toISOString().slice(0, 10);
-  if (cfg.heartbeat && !st.first && st.lastHeartbeatDay !== day && d.getUTCHours() >= 8) {
-    msgs.push({ text: card('👀 ĐANG THEO DÕI OK', overview(pend, appeal)) });
+  if (cfg.heartbeat && !st.first && st.lastHeartbeatDay !== day && d.getUTCHours() >= 20) {
+    msgs.push({ text: card('📊 TỔNG KẾT NGÀY ' + p2d(d), summaryLines(pend, appeal, redStats)) });
     st.lastHeartbeatDay = day;
   }
 
@@ -671,7 +686,7 @@ async function sendDemo() {
     card('💬 KHIẾU NẠI: TIKTOK NHẮN TIN MỚI', ['📦 <code>999000111222333777</code> · 💰 456.000₫', '⚠️ Vào xem và trả lời trong 24h, không là THUA.'], URL_APPEAL, 'Mở khiếu nại'),
     card('📨 PHIẾU HỖ TRỢ CÓ TIN MỚI', ['🎫 Phiếu: <code>1234567890</code>', '📦 Đơn: <code>999000111222333444</code>', '🟢 Đang xử lý · 🕒 ' + vn(now), '👉 <b>TikTok nhắn sau cùng, chờ mày trả lời</b>', '', '🤖 <b>Tóm tắt:</b>\n📌 TikTok đã xem xét yêu cầu và cần thêm ảnh sản phẩm\n👉 Shop cần gửi ảnh trong 24 giờ', '', '👩‍💼 Chào shop, vui lòng bổ sung ảnh chụp sản phẩm thực tế...'], TICKET_DETAIL('1234567890'), 'Mở phiếu'),
     card('⚠️ KHÔNG QUÉT ĐƯỢC', ['❌ Seller Center chưa đăng nhập hoặc trang không tải được', '👉 Mở Chrome, đăng nhập shop EasyHomeVN rồi để nguyên đó.']),
-    card('👀 ĐANG THEO DÕI OK', overview(fakePend, fakeAppeal)),
+    card('📊 TỔNG KẾT NGÀY ' + p2d(new Date(now + 7 * 3600000)), summaryLines(fakePend, fakeAppeal, { stuck: 2, delivered: 1 })),
     card('🔄 ĐÃ TỰ CẬP NHẬT EXTENSION', ['Bản mới: ' + chrome.runtime.getManifest().version])
   ].map(T);
   let n = 0;
