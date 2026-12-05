@@ -1,5 +1,5 @@
 {
-  "version": "2.0.11",
+  "version": "2.0.12",
   "files": [
     "manifest.json",
     "background.js",
@@ -9,5 +9,5 @@
     "popup.html",
     "popup.js"
   ],
-  "notes": "Sửa lỗi không tự quét: Chrome xoá lịch quét mỗi lần extension tải lại, nay tự kiểm tra và đặt lại lịch mỗi lần phần nền chạy, quét bù nếu đã lâu không quét; Cài đặt hiển thị giờ quét tiếp theo."
+  "notes": "Sửa lỗi mở tab quét mà không đóng: chặn quét chạy chồng, ghi nhớ và đóng mọi tab quét, tự dọn tab thừa, thêm chốt chặn 4 phút cho lần quét treo."
 }

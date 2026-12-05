@@ -373,13 +373,35 @@ async function fetchTickets(tabId, prev) {
 // ---------- quét chính ----------
 async function killOrphanTab() {
   try {
-    const o = await chrome.storage.local.get({ scanTab: 0 });
-    if (o.scanTab) { try { await chrome.tabs.remove(o.scanTab); } catch (e) {} await chrome.storage.local.set({ scanTab: 0 }); }
+    const o = await chrome.storage.local.get({ scanTab: 0, scanTabs: [] });
+    const ids = new Set(o.scanTabs || []);
+    if (o.scanTab) ids.add(o.scanTab);
+    for (const id of ids) { try { await chrome.tabs.remove(id); } catch (e) {} }
+    await chrome.storage.local.set({ scanTab: 0, scanTabs: [] });
+  } catch (e) {}
+  await cleanupLeakedTabs();
+}
+// dọn các tab quét bị bỏ sót (bản cũ / phần nền bị Chrome tắt giữa chừng): nếu có > 4 tab Seller Center đúng trang quét thì đóng hết, trừ tab đang xem
+async function cleanupLeakedTabs() {
+  try {
+    const tabs = await chrome.tabs.query({ url: ['https://seller-vn.tiktok.com/ticket*', 'https://seller-vn.tiktok.com/order/return*'] });
+    if (tabs.length > 4) {
+      for (const t of tabs) { if (!t.active) { try { await chrome.tabs.remove(t.id); } catch (e) {} } }
+    }
   } catch (e) {}
 }
 chrome.runtime.onStartup.addListener(killOrphanTab);
 
+let scanRunning = false;
 async function scan(manual) {
+  if (scanRunning) return { ok: false, err: 'Đang quét' };
+  scanRunning = true;
+  // chốt chặn: một lần quét treo quá 4 phút thì bỏ, đóng tab quét, nhả khoá
+  let timer;
+  const guard = new Promise((res) => { timer = setTimeout(async () => { await killOrphanTab(); await chrome.storage.local.set({ scanning: 0 }); res({ ok: false, err: 'Quét treo quá 4 phút, đã đóng tab' }); }, 240000); });
+  try { return await Promise.race([scanInner(manual), guard]); } finally { clearTimeout(timer); scanRunning = false; }
+}
+async function scanInner(manual) {
   const cfg = await getCfg();
   if (!cfg.token || !cfg.chatId) {
     await chrome.action.setBadgeText({ text: '!' });
@@ -394,7 +416,7 @@ async function scan(manual) {
   let tab = null, pend = null, appeal = null, tix = null, allRet = null;
   try {
     tab = await chrome.tabs.create({ url: URL_PENDING, active: false });
-    await chrome.storage.local.set({ scanTab: tab.id });
+    await chrome.storage.local.set({ scanTab: tab.id, scanTabs: [tab.id] });
     await waitComplete(tab.id);
     pend = await runInTab(tab.id, false);
     if (pend && !pend.loggedOut && !pend.notRendered) {
@@ -415,7 +437,7 @@ async function scan(manual) {
     await chrome.storage.local.set({ lastScan: { at: Date.now(), status: 'Lỗi quét: ' + e } });
   } finally {
     if (tab) { try { await chrome.tabs.remove(tab.id); } catch (e) {} }
-    await chrome.storage.local.set({ scanning: 0, scanTab: 0 });
+    await chrome.storage.local.set({ scanning: 0, scanTab: 0, scanTabs: [] });
   }
 
   const now = Date.now();
