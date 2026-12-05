@@ -6,6 +6,9 @@ async function load() {
   $('intervalMin').value = c.intervalMin; $('heartbeat').checked = c.heartbeat;
   const k = await chrome.storage.local.get({ aiKey: '' }); $('aiKey').value = k.aiKey;
   const l = await chrome.storage.local.get('lastScan');
+  let nxt = 'KHÔNG CÓ LỊCH QUÉT (extension sẽ tự đặt lại khi phần nền chạy)';
+  try { const a = await chrome.alarms.get('scan'); if (a) nxt = 'quét tiếp lúc ' + new Date(a.scheduledTime).toLocaleTimeString('vi-VN'); } catch (e) {}
+  $('sched').textContent = 'Lịch quét: ' + nxt;
   $('last').textContent = l.lastScan ? 'Lần quét gần nhất: ' + new Date(l.lastScan.at).toLocaleString('vi-VN') + ' – ' + l.lastScan.status : '';
 }
 $('save').onclick = async () => {

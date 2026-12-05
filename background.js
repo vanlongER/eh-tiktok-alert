@@ -679,16 +679,33 @@ async function autoUpdate() {
 }
 
 // ---------- lịch + sự kiện ----------
-async function schedule() {
+// đặt lịch quét. Chrome XOÁ alarm mỗi khi extension được tải lại/cập nhật, nên phải tự kiểm tra và đặt lại mỗi lần phần nền thức dậy
+async function ensureAlarms(force) {
   const cfg = await getCfg();
-  await chrome.alarms.clear('scan');
-  chrome.alarms.create('update', { delayInMinutes: 2, periodInMinutes: 60 });
-  chrome.alarms.create('scan', { delayInMinutes: 1, periodInMinutes: Math.max(5, Number(cfg.intervalMin) || 10) });
+  const period = Math.max(5, Number(cfg.intervalMin) || 10);
+  const [s, u] = await Promise.all([chrome.alarms.get('scan'), chrome.alarms.get('update')]);
+  if (force || !s || s.periodInMinutes !== period) {
+    await chrome.alarms.clear('scan');
+    chrome.alarms.create('scan', { delayInMinutes: 1, periodInMinutes: period });
+    await chrome.storage.local.set({ alarmFixedAt: Date.now() });
+  }
+  if (force || !u) chrome.alarms.create('update', { delayInMinutes: 2, periodInMinutes: 60 });
 }
-chrome.runtime.onInstalled.addListener(() => { initAction(); schedule(); });
-chrome.runtime.onStartup.addListener(() => { initAction(); schedule(); });
+const schedule = () => ensureAlarms(true);
+chrome.runtime.onInstalled.addListener(() => { initAction(); ensureAlarms(true); });
+chrome.runtime.onStartup.addListener(() => { initAction(); ensureAlarms(true); });
+// mỗi lần phần nền khởi động (kể cả sau khi tải lại): đảm bảo có lịch, và quét bù nếu đã lâu không quét
+(async () => {
+  try {
+    await ensureAlarms(false);
+    const cfg = await getCfg();
+    const L = await chrome.storage.local.get({ lastScan: null });
+    const period = Math.max(5, Number(cfg.intervalMin) || 10) * 60000;
+    if (!L.lastScan || Date.now() - L.lastScan.at > 2 * period) scan(false);
+  } catch (e) {}
+})();
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'scan') scan(false); else if (a.name === 'update') autoUpdate(); });
-chrome.storage.onChanged.addListener((ch, area) => { if (area === 'sync' && ch.intervalMin) schedule(); });
+chrome.storage.onChanged.addListener((ch, area) => { if (area === 'sync' && ch.intervalMin) ensureAlarms(false); });
 
 chrome.runtime.onMessage.addListener((msg, _s, send) => {
   (async () => {
