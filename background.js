@@ -191,62 +191,87 @@ async function pageAllReturns(pages) {
   return { cards };
 }
 
-// ---------- Nhật ký phiếu: danh sách ----------
+// ---------- Trung tâm trợ giúp (trước đây "Nhật ký phiếu"): danh sách ----------
 async function pageTicketList() {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const mainText = () => { const m = document.querySelector('main'); return m ? m.innerText : ''; };
+  const mainText = () => { const m = document.querySelector('main'); return m ? m.innerText.replace(/(LCP_Loading_Skeleton_?)+/g, '') : ''; };
+  const ready = (t) => /ID phiếu\s*:\s*\d+/.test(t);
   let t = '';
   for (let i = 0; i < 90; i++) {
     t = mainText();
-    if (t.includes('Nhật ký phiếu') && t.includes('Kiểm tra chi tiết')) break;
-    if (t.includes('Nhật ký phiếu') && i > 60 && /Không có dữ liệu|No data|Chưa có/.test(t)) break;
+    if (ready(t)) break;
+    if (i > 60 && /Không có dữ liệu|No data|Chưa có/.test(t)) break;
     await sleep(500);
   }
   await sleep(800);
   t = mainText();
-  if (!t.includes('Nhật ký phiếu')) return { notRendered: true };
-  const chunks = t.split('Kiểm tra chi tiết');
+  if (!ready(t) && !/Không có dữ liệu|No data|Chưa có/.test(t)) return { notRendered: true };
+  const re = /ID phiếu\s*:\s*(\d+)/g;
+  const hits = [];
+  let m;
+  while ((m = re.exec(t))) hits.push({ id: m[1], idx: m.index });
   const rows = [];
-  for (const c of chunks) {
-    const id = (c.match(/ID phiếu\s*:\s*(\d+)/) || [])[1];
-    if (!id) continue;
-    const dates = [...c.matchAll(/(\d{2}\/\d{2}\/\d{4})\s*\n?\s*(\d{2}:\d{2}:\d{2})/g)].map((m) => m[1] + ' ' + m[2]);
+  hits.forEach((h, i) => {
+    const before = t.slice(0, h.idx).split('\n').map((x) => x.trim()).filter(Boolean);
+    const c = t.slice(h.idx, i + 1 < hits.length ? hits[i + 1].idx : t.length);
+    const dates = [...c.matchAll(/(\d{2}\/\d{2}\/\d{4})\s*\n?\s*(\d{2}:\d{2}:\d{2})/g)].map((x) => x[1] + ' ' + x[2]);
     rows.push({
-      id,
+      id: h.id,
       order: (c.match(/ID đơn hàng\s*:\s*(\d+)/) || [])[1] || '',
-      subject: ((c.match(/([^\n]+)\n\s*ID phiếu/) || [])[1] || '').trim(),
-      status: (c.slice(c.indexOf('ID phiếu')).match(/Đang xử lý|Đã đóng|Chờ[^\n]*/) || [])[0] || '',
+      subject: before.length ? before[before.length - 1] : '',
+      status: (c.match(/Đang xử lý|Đã đóng|Đã giải quyết|Đã xử lý|Chờ[^\n]*/) || [])[0] || '',
       created: dates[0] || '',
       updated: dates[1] || dates[0] || ''
     });
-  }
+  });
   return { rows };
 }
 
-// ---------- Nhật ký phiếu: chi tiết + lịch sử trò chuyện ----------
+// ---------- chi tiết phiếu: lịch sử chat (phiếu chat) hoặc các tin nhắn (phiếu tạo bằng form) ----------
 async function pageTicketDetail() {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const mainText = () => (document.querySelector('main') || document.body).innerText.replace(/(LCP_Loading_Skeleton_?)+/g, '');
+  const DT = /^\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}:\d{2}$/;
+  const isChat = (t) => t.includes('Lịch sử trò chuyện') && /(Nhân viên hỗ trợ|Bạn)\s*:/.test(t);
+  const isForm = (t) => t.includes('Chi tiết yêu cầu') && /Vấn đề của tôi đã được giải quyết|Gửi tin nhắn/.test(t);
   let t = '';
   for (let i = 0; i < 90; i++) {
     t = mainText();
-    if (t.includes('Lịch sử trò chuyện') && /(Nhân viên hỗ trợ|Bạn)\s*:/.test(t)) break;
+    if (isChat(t) || isForm(t)) break;
     await sleep(500);
   }
   await sleep(800);
   t = mainText();
-  if (!t.includes('Lịch sử trò chuyện')) return { notRendered: true };
-  const a = t.indexOf('Lịch sử trò chuyện');
+  const status = (t.match(/Đang xử lý|Đã đóng|Đã giải quyết|Đã xử lý|Chờ[^\n]*/) || [])[0] || '';
+  const msgs = [];
+  if (t.includes('Lịch sử trò chuyện')) {
+    const a = t.indexOf('Lịch sử trò chuyện');
+    let b = t.search(/Vấn đề của tôi đã được giải quyết|Gửi tin nhắn/);
+    if (b < 0) b = t.length;
+    const lines = t.slice(a + 'Lịch sử trò chuyện'.length, b).split('\n').map((s) => s.trim()).filter((s) => s && s !== 'Xem thêm');
+    for (const ln of lines) {
+      const m = ln.match(/^(Nhân viên hỗ trợ|Bạn|Hệ thống|Khách hàng)\s*:\s*(.*)$/);
+      if (m) msgs.push({ who: m[1], text: m[2] });
+      else if (msgs.length) msgs[msgs.length - 1].text += ' ' + ln;
+    }
+    return { status, msgs };
+  }
+  if (!isForm(t)) return { notRendered: true };
+  // phiếu tạo bằng form: mỗi tin là  <tên người gửi> / <ngày giờ> / <nội dung...>
   let b = t.search(/Vấn đề của tôi đã được giải quyết|Gửi tin nhắn/);
   if (b < 0) b = t.length;
-  const lines = t.slice(a + 'Lịch sử trò chuyện'.length, b).split('\n').map((s) => s.trim()).filter((s) => s && s !== 'Xem thêm');
-  const msgs = [];
-  for (const ln of lines) {
-    const m = ln.match(/^(Nhân viên hỗ trợ|Bạn|Hệ thống|Khách hàng)\s*:\s*(.*)$/);
-    if (m) msgs.push({ who: m[1], text: m[2] });
-    else if (msgs.length) msgs[msgs.length - 1].text += ' ' + ln;
+  const lines = t.slice(0, b).split('\n').map((s) => s.trim()).filter((s) => s && s !== 'Xem thêm');
+  let cur = null;
+  for (let i = 0; i < lines.length; i++) {
+    if (i > 0 && DT.test(lines[i]) && !DT.test(lines[i - 1])) {
+      const name = lines[i - 1];
+      if (cur && cur.text.endsWith(name)) cur.text = cur.text.slice(0, cur.text.length - name.length).trim();
+      cur = { who: /^EasyHome/i.test(name) ? 'Bạn' : 'Nhân viên hỗ trợ', text: '' };
+      msgs.push(cur);
+      continue;
+    }
+    if (cur) cur.text += (cur.text ? ' ' : '') + lines[i];
   }
-  const status = (t.match(/Đang xử lý|Đã đóng|Chờ[^\n]*/) || [])[0] || '';
   return { status, msgs };
 }
 
@@ -366,7 +391,7 @@ async function fetchTickets(tabId, prev) {
   await sleep(1500);
   await waitComplete(tabId);
   const list = await runFn(tabId, pageTicketList);
-  if (!list || list.notRendered || !list.rows) return { err: 'không tải được Nhật ký phiếu' };
+  if (!list || list.notRendered || !list.rows) return { err: 'không tải được danh sách phiếu (Trung tâm trợ giúp)' };
   const known = (prev && prev.tickets) || null;      // null = lần đầu
   const need = list.rows.filter((r) => {
     if (!known) return r.status === 'Đang xử lý';

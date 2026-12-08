@@ -1,5 +1,5 @@
 {
-  "version": "2.0.13",
+  "version": "2.0.14",
   "files": [
     "manifest.json",
     "background.js",
@@ -9,5 +9,5 @@
     "popup.html",
     "popup.js"
   ],
-  "notes": "Không có vấn đề thì im lặng; chỉ gửi 1 tin tổng kết ngày lúc 20h (kèm số đơn treo / hàng trả đã về shop)."
+  "notes": "Sửa lỗi không đọc được phiếu hỗ trợ (TikTok đổi tên trang Nhật ký phiếu thành Trung tâm trợ giúp): giờ báo lại phiếu mới / phiếu có tin mới từ TikTok, kể cả phiếu tạo bằng form."
 }
