@@ -1,5 +1,5 @@
 {
-  "version": "2.0.14",
+  "version": "2.0.15",
   "files": [
     "manifest.json",
     "background.js",
@@ -9,5 +9,5 @@
     "popup.html",
     "popup.js"
   ],
-  "notes": "Sửa lỗi không đọc được phiếu hỗ trợ (TikTok đổi tên trang Nhật ký phiếu thành Trung tâm trợ giúp): giờ báo lại phiếu mới / phiếu có tin mới từ TikTok, kể cả phiếu tạo bằng form."
+  "notes": "Phiếu tạo bằng form: đọc đúng thứ tự tin nhắn (tin TikTok mới nhất lên cuối) để tóm tắt và báo đúng tin mới."
 }

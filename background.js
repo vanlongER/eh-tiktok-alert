@@ -266,13 +266,16 @@ async function pageTicketDetail() {
     if (i > 0 && DT.test(lines[i]) && !DT.test(lines[i - 1])) {
       const name = lines[i - 1];
       if (cur && cur.text.endsWith(name)) cur.text = cur.text.slice(0, cur.text.length - name.length).trim();
-      cur = { who: /^EasyHome/i.test(name) ? 'Bạn' : 'Nhân viên hỗ trợ', text: '' };
+      cur = { who: /^EasyHome/i.test(name) ? 'Bạn' : 'Nhân viên hỗ trợ', at: lines[i], text: '' };
       msgs.push(cur);
       continue;
     }
     if (cur) cur.text += (cur.text ? ' ' : '') + lines[i];
   }
-  return { status, msgs };
+  // phiếu form hiển thị tin MỚI NHẤT ở trên cùng -> xếp lại cũ -> mới cho khớp phiếu chat
+  const ts = (x) => { const m = (x || '').match(/(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2}):(\d{2})/); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4], +m[5], +m[6]) : 0; };
+  msgs.sort((a, b) => ts(a.at) - ts(b.at));
+  return { status, msgs: msgs.map((m) => ({ who: m.who, text: m.text })) };
 }
 
 // ---------- tiện ích ----------
