@@ -204,6 +204,14 @@ async function pageTicketList() {
     await sleep(500);
   }
   await sleep(800);
+  // trang tự mở tab "Chưa đọc" khi có phiếu chưa đọc -> luôn chuyển sang tab "Tất cả"
+  const allTab = [...document.querySelectorAll('[role=tab]')].find((e) => (e.innerText || '').trim() === 'Tất cả');
+  if (allTab && !/active/.test(String(allTab.className))) {
+    allTab.click();
+    await sleep(1500);
+    for (let i = 0; i < 20; i++) { if (ready(mainText())) break; await sleep(500); }
+    await sleep(800);
+  }
   t = mainText();
   if (!ready(t) && !/Không có dữ liệu|No data|Chưa có/.test(t)) return { notRendered: true };
   const re = /ID phiếu\s*:\s*(\d+)/g;
@@ -211,7 +219,10 @@ async function pageTicketList() {
   let m;
   while ((m = re.exec(t))) hits.push({ id: m[1], idx: m.index });
   const rows = [];
+  const seen = new Set();
   hits.forEach((h, i) => {
+    if (seen.has(h.id)) return;   // sau khi đổi tab trang hiển thị mỗi phiếu 2 lần
+    seen.add(h.id);
     const before = t.slice(0, h.idx).split('\n').map((x) => x.trim()).filter(Boolean);
     const c = t.slice(h.idx, i + 1 < hits.length ? hits[i + 1].idx : t.length);
     const dates = [...c.matchAll(/(\d{2}\/\d{2}\/\d{4})\s*\n?\s*(\d{2}:\d{2}:\d{2})/g)].map((x) => x[1] + ' ' + x[2]);

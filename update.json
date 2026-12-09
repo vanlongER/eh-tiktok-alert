@@ -1,5 +1,5 @@
 {
-  "version": "2.0.15",
+  "version": "2.0.16",
   "files": [
     "manifest.json",
     "background.js",
@@ -9,5 +9,5 @@
     "popup.html",
     "popup.js"
   ],
-  "notes": "Phiếu tạo bằng form: đọc đúng thứ tự tin nhắn (tin TikTok mới nhất lên cuối) để tóm tắt và báo đúng tin mới."
+  "notes": "Danh sách phiếu: luôn đọc tab Tất cả (trang tự nhảy sang Chưa đọc khi có phiếu chưa đọc nên trước đó chỉ thấy vài phiếu), lọc trùng."
 }
