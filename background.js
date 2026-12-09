@@ -635,6 +635,11 @@ async function scanInner(manual) {
         const hash = r.updated + '|' + r.status + '|' + (det.msgs || []).length;
         if (!prevT || prevT.hash !== hash) {
           const last = (det.msgs || []).slice(-4);
+          // tin cuối là của chủ shop = đã nắm thông tin, không báo nữa (chỉ ghi nhận trạng thái)
+          if (last.length && last[last.length - 1].who === 'Bạn') {
+            st.tickets[r.id] = { updated: r.updated, status: r.status, hash, done: r.status === 'Đã đóng' };
+            continue;
+          }
           const icon = (w) => (w === 'Nhân viên hỗ trợ' ? '👩‍💼' : '🙋');
           const clip = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
           const lastIdx = last.length - 1;

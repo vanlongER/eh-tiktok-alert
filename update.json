@@ -1,5 +1,5 @@
 {
-  "version": "2.0.17",
+  "version": "2.0.18",
   "files": [
     "manifest.json",
     "background.js",
@@ -9,5 +9,5 @@
     "popup.html",
     "popup.js"
   ],
-  "notes": "Phiếu hỗ trợ: phiếu Đã đóng chỉ báo đúng 1 lần (lúc chuyển sang đóng) rồi bỏ hẳn; phiếu cũ đã đóng extension chưa từng thấy thì không báo."
+  "notes": "Phiếu hỗ trợ: chỉ báo khi tin cuối là của TikTok (chủ shop chưa phản hồi); nếu chủ shop đã trả lời thì coi như đã nắm, không báo."
 }
