@@ -775,7 +775,7 @@ async function ensureAlarms(force) {
     chrome.alarms.create('scan', { delayInMinutes: 1, periodInMinutes: period });
     await chrome.storage.local.set({ alarmFixedAt: Date.now() });
   }
-  if (force || !u) chrome.alarms.create('update', { delayInMinutes: 2, periodInMinutes: 60 });
+  if (force || !u || u.periodInMinutes !== 10) { await chrome.alarms.clear('update'); chrome.alarms.create('update', { delayInMinutes: 2, periodInMinutes: 10 }); }
 }
 const schedule = () => ensureAlarms(true);
 chrome.runtime.onInstalled.addListener(() => { initAction(); ensureAlarms(true); });
