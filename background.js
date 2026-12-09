@@ -748,20 +748,25 @@ async function sendDemo() {
   return { ok: true, n };
 }
 
-// ---------- tự cập nhật ----------
+// ---------- báo có bản mới (KHÔNG tự cài; chủ shop tự bấm "Kiểm tra cập nhật ngay") ----------
 async function autoUpdate() {
-  const r = await checkUpdate(false);
-  await chrome.storage.local.set({ lastUpdateCheck: { at: Date.now(), status: r.status } });
-  if (r.needDir) {
-    const L = await chrome.storage.local.get({ updAlertAt: 0 });
-    if (Date.now() - L.updAlertAt > 24 * 3600 * 1000) {
-      const cfg = await getCfg();
-      if (cfg.token && cfg.chatId) {
-        const t = await tg(cfg, card('⚠️ TỰ CẬP NHẬT CẦN QUYỀN', ['📦 ' + esc(r.status), '👉 Mở Cài đặt extension, bấm "Chọn thư mục extension".']));
-        if (t.ok) await chrome.storage.local.set({ updAlertAt: Date.now() });
-      }
-    }
-  }
+  try {
+    const cur = chrome.runtime.getManifest().version;
+    const r = await fetch(UPDATE_URL + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const u = await r.json();
+    if (!u || !u.version || ehVerCmp(u.version, cur) <= 0) return;
+    const L = await chrome.storage.local.get({ updNotifiedVer: '' });
+    if (L.updNotifiedVer === u.version) return;          // mỗi bản chỉ báo 1 lần
+    const cfg = await getCfg();
+    if (!cfg.token || !cfg.chatId) return;
+    const t = await tg(cfg, card('🆕 CÓ BẢN MỚI ' + esc(u.version), [
+      'Đang dùng: ' + esc(cur),
+      u.notes ? '📝 ' + esc(u.notes) : '',
+      '👉 Mở Cài đặt extension, bấm "Kiểm tra cập nhật ngay".'
+    ]));
+    if (t.ok) await chrome.storage.local.set({ updNotifiedVer: u.version, lastUpdateCheck: { at: Date.now(), status: 'Có bản ' + u.version + ' – chờ bấm cập nhật' } });
+  } catch (e) {}
 }
 
 // ---------- lịch + sự kiện ----------
@@ -775,7 +780,7 @@ async function ensureAlarms(force) {
     chrome.alarms.create('scan', { delayInMinutes: 1, periodInMinutes: period });
     await chrome.storage.local.set({ alarmFixedAt: Date.now() });
   }
-  if (force || !u || u.periodInMinutes !== 10) { await chrome.alarms.clear('update'); chrome.alarms.create('update', { delayInMinutes: 2, periodInMinutes: 10 }); }
+  if (force || !u || u.periodInMinutes !== 360) { await chrome.alarms.clear('update'); chrome.alarms.create('update', { delayInMinutes: 5, periodInMinutes: 360 }); }
 }
 const schedule = () => ensureAlarms(true);
 chrome.runtime.onInstalled.addListener(() => { initAction(); ensureAlarms(true); });
