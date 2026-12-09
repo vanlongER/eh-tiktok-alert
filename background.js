@@ -411,7 +411,7 @@ async function fetchTickets(tabId, prev) {
     const k = known && known[r.id];
     if (k && k.done) return false;                 // phiếu đã đóng và đã báo xong: bỏ hẳn
     if (!known) return r.status === 'Đang xử lý';
-    if (!k) return r.status !== 'Đã đóng';         // phiếu cũ đã đóng mà extension chưa từng thấy: bỏ, không báo
+    if (!k || !k.v) return r.status !== 'Đã đóng';  // chưa thấy / ghi bởi bản cũ (chưa kiểm tin cuối): mở xem lại 1 lần
     return k.updated !== r.updated || k.status !== r.status;
   }).slice(0, MAX_TICKET_DETAILS);
   const details = {};
@@ -633,11 +633,12 @@ async function scanInner(manual) {
       const prevT = st.tickets[r.id];
       if (det && !det.notRendered) {
         const hash = r.updated + '|' + r.status + '|' + (det.msgs || []).length;
-        if (!prevT || prevT.hash !== hash) {
+        if (prevT && prevT.hash === hash && !prevT.v && prevT.notified) { st.tickets[r.id] = Object.assign({}, prevT, { v: 1 }); continue; }
+        if (!prevT || prevT.hash !== hash || !prevT.v) {
           const last = (det.msgs || []).slice(-4);
           // tin cuối là của chủ shop = đã nắm thông tin, không báo nữa (chỉ ghi nhận trạng thái)
           if (last.length && last[last.length - 1].who === 'Bạn') {
-            st.tickets[r.id] = { updated: r.updated, status: r.status, hash, done: r.status === 'Đã đóng' };
+            st.tickets[r.id] = { updated: r.updated, status: r.status, hash, done: r.status === 'Đã đóng', v: 1 };
             continue;
           }
           const icon = (w) => (w === 'Nhân viên hỗ trợ' ? '👩‍💼' : '🙋');
@@ -661,13 +662,14 @@ async function scanInner(manual) {
               '',
               body || '(không đọc được nội dung chat)'
             ], TICKET_DETAIL(r.id), 'Mở phiếu'),
-            ok: () => { st.tickets[r.id] = { updated: r.updated, status: r.status, hash, done: r.status === 'Đã đóng' }; }
+            ok: () => { st.tickets[r.id] = { updated: r.updated, status: r.status, hash, done: r.status === 'Đã đóng', v: 1, notified: true }; }
           });
           continue;
         }
       }
       if (prevT && prevT.done) continue;
-      if (!det && (tix.firstTickets || !prevT || (prevT.updated === r.updated && prevT.status === r.status))) st.tickets[r.id] = { updated: r.updated, status: r.status, hash: (prevT && prevT.hash) || '', done: r.status === 'Đã đóng' };
+      // chỉ ghi nhận im lặng khi chắc chắn không cần xem: phiếu đã đóng, hoặc đã kiểm (v) và không đổi
+      if (!det && (r.status === 'Đã đóng' || (prevT && prevT.v && prevT.updated === r.updated && prevT.status === r.status))) st.tickets[r.id] = { updated: r.updated, status: r.status, hash: (prevT && prevT.hash) || '', done: r.status === 'Đã đóng', v: 1 };
     }
   } else if (tix && tix.err) {
     st.ticketErr = tix.err;
