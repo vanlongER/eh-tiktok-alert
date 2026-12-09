@@ -408,9 +408,11 @@ async function fetchTickets(tabId, prev) {
   if (!list || list.notRendered || !list.rows) return { err: 'không tải được danh sách phiếu (Trung tâm trợ giúp)' };
   const known = (prev && prev.tickets) || null;      // null = lần đầu
   const need = list.rows.filter((r) => {
+    const k = known && known[r.id];
+    if (k && k.done) return false;                 // phiếu đã đóng và đã báo xong: bỏ hẳn
     if (!known) return r.status === 'Đang xử lý';
-    const k = known[r.id];
-    return !k || k.updated !== r.updated || k.status !== r.status;
+    if (!k) return r.status !== 'Đã đóng';         // phiếu cũ đã đóng mà extension chưa từng thấy: bỏ, không báo
+    return k.updated !== r.updated || k.status !== r.status;
   }).slice(0, MAX_TICKET_DETAILS);
   const details = {};
   for (const r of need) {
@@ -654,12 +656,13 @@ async function scanInner(manual) {
               '',
               body || '(không đọc được nội dung chat)'
             ], TICKET_DETAIL(r.id), 'Mở phiếu'),
-            ok: () => { st.tickets[r.id] = { updated: r.updated, status: r.status, hash }; }
+            ok: () => { st.tickets[r.id] = { updated: r.updated, status: r.status, hash, done: r.status === 'Đã đóng' }; }
           });
           continue;
         }
       }
-      if (!det && (tix.firstTickets || (prevT && prevT.updated === r.updated && prevT.status === r.status))) st.tickets[r.id] = { updated: r.updated, status: r.status, hash: (prevT && prevT.hash) || '' };
+      if (prevT && prevT.done) continue;
+      if (!det && (tix.firstTickets || !prevT || (prevT.updated === r.updated && prevT.status === r.status))) st.tickets[r.id] = { updated: r.updated, status: r.status, hash: (prevT && prevT.hash) || '', done: r.status === 'Đã đóng' };
     }
   } else if (tix && tix.err) {
     st.ticketErr = tix.err;
