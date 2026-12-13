@@ -1,5 +1,5 @@
 {
-  "version": "2.0.21",
+  "version": "2.0.22",
   "files": [
     "manifest.json",
     "background.js",
@@ -9,5 +9,5 @@
     "popup.html",
     "popup.js"
   ],
-  "notes": "Bỏ tự cài bản mới: chỉ báo 1 tin Telegram khi có bản mới, mày tự bấm Kiểm tra cập nhật ngay. Gồm sửa kiểm lại phiếu đang mở bị bỏ sót (phiếu 5976)."
+  "notes": "Trang phiếu hay lỗi Oops Something went wrong: tải lại tối đa 3 lần; đọc phiếu hỏng 3 lần liên tiếp thì báo Telegram thay vì im lặng; thêm giới hạn thời gian cho Gemini/Telegram."
 }

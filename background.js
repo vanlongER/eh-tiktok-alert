@@ -200,6 +200,7 @@ async function pageTicketList() {
   for (let i = 0; i < 90; i++) {
     t = mainText();
     if (ready(t)) break;
+    if (/Something went wrong|Đã xảy ra lỗi/i.test(document.body.innerText || '')) return { notRendered: true, oops: true };
     if (i > 60 && /Không có dữ liệu|No data|Chưa có/.test(t)) break;
     await sleep(500);
   }
@@ -249,6 +250,7 @@ async function pageTicketDetail() {
   for (let i = 0; i < 90; i++) {
     t = mainText();
     if (isChat(t) || isForm(t)) break;
+    if (/Something went wrong|Đã xảy ra lỗi/i.test(document.body.innerText || '')) return { notRendered: true, oops: true };
     await sleep(500);
   }
   await sleep(800);
@@ -346,7 +348,8 @@ async function aiSummary(text, ctx) {
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': aiKey },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 800, temperature: 0.2 } })
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 800, temperature: 0.2 } }),
+      signal: AbortSignal.timeout(20000)
     });
     if (!r.ok) return '';
     const j = await r.json();
@@ -365,7 +368,8 @@ async function tg(cfg, text) {
   if (cfg.threadId) body.message_thread_id = Number(cfg.threadId);
   try {
     const r = await fetch('https://api.telegram.org/bot' + cfg.token + '/sendMessage', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20000)
     });
     const j = await r.json();
     if (!j.ok) return { ok: false, err: j.description || 'Telegram lỗi' };
@@ -401,10 +405,19 @@ function waitComplete(tabId, ms = 30000) {
 
 // mở danh sách phiếu, rồi mở chi tiết các phiếu mới / có cập nhật (tối đa MAX_TICKET_DETAILS)
 async function fetchTickets(tabId, prev) {
-  await chrome.tabs.update(tabId, { url: URL_TICKET });
-  await sleep(1500);
-  await waitComplete(tabId);
-  const list = await runFn(tabId, pageTicketList);
+  // trang Trung tâm trợ giúp hay lỗi "Oops, Something went wrong" -> tải lại tối đa 3 lần
+  const load = async (url, fn) => {
+    let res = null;
+    for (let k = 0; k < 3; k++) {
+      await chrome.tabs.update(tabId, { url });
+      await sleep(1500 + k * 2000);
+      await waitComplete(tabId);
+      res = await runFn(tabId, fn);
+      if (res && !res.notRendered) return res;
+    }
+    return res;
+  };
+  const list = await load(URL_TICKET, pageTicketList);
   if (!list || list.notRendered || !list.rows) return { err: 'không tải được danh sách phiếu (Trung tâm trợ giúp)' };
   const known = (prev && prev.tickets) || null;      // null = lần đầu
   const need = list.rows.filter((r) => {
@@ -416,10 +429,7 @@ async function fetchTickets(tabId, prev) {
   }).slice(0, MAX_TICKET_DETAILS);
   const details = {};
   for (const r of need) {
-    await chrome.tabs.update(tabId, { url: TICKET_DETAIL(r.id) });
-    await sleep(1500);
-    await waitComplete(tabId);
-    details[r.id] = await runFn(tabId, pageTicketDetail);
+    details[r.id] = await load(TICKET_DETAIL(r.id), pageTicketDetail);
   }
   return { rows: list.rows, details, firstTickets: !known };
 }
@@ -452,7 +462,7 @@ async function scan(manual) {
   scanRunning = true;
   // chốt chặn: một lần quét treo quá 4 phút thì bỏ, đóng tab quét, nhả khoá
   let timer;
-  const guard = new Promise((res) => { timer = setTimeout(async () => { await killOrphanTab(); await chrome.storage.local.set({ scanning: 0 }); res({ ok: false, err: 'Quét treo quá 4 phút, đã đóng tab' }); }, 240000); });
+  const guard = new Promise((res) => { timer = setTimeout(async () => { await killOrphanTab(); await chrome.storage.local.set({ scanning: 0 }); res({ ok: false, err: 'Quét treo quá 7 phút, đã đóng tab' }); }, 420000); });
   try { return await Promise.race([scanInner(manual), guard]); } finally { clearTimeout(timer); scanRunning = false; }
 }
 async function scanInner(manual) {
@@ -671,8 +681,17 @@ async function scanInner(manual) {
       // chỉ ghi nhận im lặng khi chắc chắn không cần xem: phiếu đã đóng, hoặc đã kiểm (v) và không đổi
       if (!det && (r.status === 'Đã đóng' || (prevT && prevT.v && prevT.updated === r.updated && prevT.status === r.status))) st.tickets[r.id] = { updated: r.updated, status: r.status, hash: (prevT && prevT.hash) || '', done: r.status === 'Đã đóng', v: 1 };
     }
+    st.ticketFail = 0;
   } else if (tix && tix.err) {
     st.ticketErr = tix.err;
+    // đọc phiếu hỏng liên tục thì phải báo, không im lặng
+    st.ticketFail = (st.ticketFail || 0) + 1;
+    if (st.ticketFail >= 3 && now - (st.ticketFailAlertAt || 0) > 6 * 3600 * 1000) {
+      msgs.push({
+        text: card('⚠️ KHÔNG ĐỌC ĐƯỢC PHIẾU HỖ TRỢ', ['❌ ' + esc(tix.err) + ' (' + st.ticketFail + ' lần quét liên tiếp)', '👉 Tin mới trong phiếu có thể bị lỡ, mày mở Trung tâm trợ giúp xem tay.']),
+        ok: () => { st.ticketFailAlertAt = now; }
+      });
+    }
   }
 
   // 3) tin TỔNG KẾT mỗi ngày (1 lần, từ 20h). Không có việc gì thì cả ngày không gửi tin nào khác.
