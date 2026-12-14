@@ -463,7 +463,21 @@ async function scan(manual) {
   // chốt chặn: một lần quét treo quá 4 phút thì bỏ, đóng tab quét, nhả khoá
   let timer;
   const guard = new Promise((res) => { timer = setTimeout(async () => { await killOrphanTab(); await chrome.storage.local.set({ scanning: 0 }); res({ ok: false, err: 'Quét treo quá 7 phút, đã đóng tab' }); }, 420000); });
-  try { return await Promise.race([scanInner(manual), guard]); } finally { clearTimeout(timer); scanRunning = false; }
+  let res;
+  try { res = await Promise.race([scanInner(manual), guard]); return res; } finally { clearTimeout(timer); scanRunning = false; ping(res); }
+}
+// báo "còn sống" cho máy canh trên Cloudflare; quá 60 phút không thấy thì nó báo Telegram
+const WATCHDOG_URL = 'https://eh-alert-watchdog.vanlong1241990.workers.dev/ping';
+async function ping(res) {
+  try {
+    const cfg = await getCfg();
+    const L = await chrome.storage.local.get({ lastScan: null });
+    await fetch(WATCHDOG_URL, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ key: '0372a5af10c5ba213410e9883a16b6ab', token: cfg.token, chatId: cfg.chatId, threadId: cfg.threadId,
+        ver: chrome.runtime.getManifest().version, status: (L.lastScan && L.lastScan.status) || (res && res.err) || '' })
+    });
+  } catch (e) {}
 }
 async function scanInner(manual) {
   const cfg = await getCfg();

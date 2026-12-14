@@ -1,5 +1,5 @@
 {
-  "version": "2.0.22",
+  "version": "2.0.23",
   "files": [
     "manifest.json",
     "background.js",
@@ -9,5 +9,5 @@
     "popup.html",
     "popup.js"
   ],
-  "notes": "Trang phiếu hay lỗi Oops Something went wrong: tải lại tối đa 3 lần; đọc phiếu hỏng 3 lần liên tiếp thì báo Telegram thay vì im lặng; thêm giới hạn thời gian cho Gemini/Telegram."
+  "notes": "Thêm máy canh trên Cloudflare: mỗi lần quét báo còn sống; quá 60 phút (8h-22h) không quét thì Telegram báo EXTENSION NGỪNG QUÉT, quét lại thì báo đã quét lại."
 }

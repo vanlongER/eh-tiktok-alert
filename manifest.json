@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "EH TikTok Báo Trả Hàng",
-  "version": "2.0.22",
+  "version": "2.0.23",
   "description": "Quét Quản lý trả hàng của TikTok Shop (EasyHomeVN) và báo Telegram khi có trả hàng mới hoặc TikTok nhắn trong khiếu nại.",
   "permissions": [
     "alarms",
@@ -13,7 +13,8 @@
     "https://seller-vn.tiktok.com/*",
     "https://api.telegram.org/*",
     "https://raw.githubusercontent.com/*",
-    "https://generativelanguage.googleapis.com/*"
+    "https://generativelanguage.googleapis.com/*",
+    "https://eh-alert-watchdog.vanlong1241990.workers.dev/*"
   ],
   "background": {
     "service_worker": "background.js"
